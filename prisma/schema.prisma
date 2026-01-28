@@ -1,0 +1,109 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  password        String
+  name            String?
+  todoistToken    String?   @map("todoist_token")
+  todoistUserId   String?   @map("todoist_user_id")
+  isConnected     Boolean   @default(false) @map("is_connected")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  
+  projects        Project[]
+  tasks           Task[]
+  syncLogs        SyncLog[]
+
+  @@map("users")
+}
+
+model Project {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  name            String
+  color           String?
+  todoistId       String?   @unique @map("todoist_id")
+  syncStatus      SyncStatus @default(PENDING) @map("sync_status")
+  lastSyncedAt    DateTime?  @map("last_synced_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks           Task[]
+
+  @@index([userId])
+  @@index([todoistId])
+  @@map("projects")
+}
+
+model Task {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  projectId       String    @map("project_id")
+  title           String
+  description     String?
+  isCompleted     Boolean   @default(false) @map("is_completed")
+  todoistId       String?   @unique @map("todoist_id")
+  syncStatus      SyncStatus @default(PENDING) @map("sync_status")
+  lastSyncedAt    DateTime?  @map("last_synced_at")
+  localUpdatedAt  DateTime   @updatedAt @map("local_updated_at")
+  externalUpdatedAt DateTime? @map("external_updated_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([todoistId])
+  @@map("tasks")
+}
+
+model SyncLog {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  entityType      String    @map("entity_type") // 'project' or 'task'
+  entityId        String    @map("entity_id")
+  operation       SyncOperation
+  status          SyncLogStatus
+  errorMessage    String?   @map("error_message")
+  retryCount      Int       @default(0) @map("retry_count")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("sync_logs")
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+  CONFLICT
+}
+
+enum SyncOperation {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum SyncLogStatus {
+  SUCCESS
+  FAILED
+  RETRYING
+}
